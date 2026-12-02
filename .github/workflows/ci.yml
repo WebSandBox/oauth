@@ -80,13 +80,15 @@ jobs:
             head -c 300 health.json || true
             exit 1
           fi
-          jq --exit-status '.service == "websandbox-oauth-ci-broker" and (.secrets_store == "available" or .secrets_store == "unavailable")' health.json >/dev/null || {
-            echo "Broker health payload did not match the expected safe schema."
-            head -c 300 health.json || true
+          jq --exit-status '.service == "websandbox-oauth-ci-broker" and .secrets_store == "available"' health.json >/dev/null || {
+            echo "Secrets Store binding is not available to the broker."
             exit 1
           }
+          jq -c '{ok, service, auth, secrets_store, credentials, missing}' health.json
           if [ "$HEALTH_STATUS" = "503" ]; then
-            jq --exit-status '.credentials == "not_configured" or .secrets_store == "unavailable"' health.json >/dev/null
+            jq --exit-status '.credentials == "not_configured" and (.missing | sort) == ["FOD_PAT", "FOD_TENANT", "FOD_USER"]' health.json >/dev/null
+          else
+            jq --exit-status '.credentials == "configured" and .missing == []' health.json >/dev/null
           fi
           rm -f health.json
           echo "Broker health endpoint responded; no credential values were requested."
