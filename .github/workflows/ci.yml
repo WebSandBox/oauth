@@ -75,8 +75,16 @@ jobs:
         run: |
           set -euo pipefail
           HEALTH_STATUS=$(curl --silent --show-error --output health.json --write-out "%{http_code}" "$BROKER_URL/health")
-          test "$HEALTH_STATUS" = "200" || test "$HEALTH_STATUS" = "503"
-          jq --exit-status '.service == "websandbox-oauth-ci-broker" and (.secrets_store == "available" or .secrets_store == "unavailable")' health.json >/dev/null
+          if [ "$HEALTH_STATUS" != "200" ] && [ "$HEALTH_STATUS" != "503" ]; then
+            echo "Unexpected broker health HTTP status: $HEALTH_STATUS"
+            head -c 300 health.json || true
+            exit 1
+          fi
+          jq --exit-status '.service == "websandbox-oauth-ci-broker" and (.secrets_store == "available" or .secrets_store == "unavailable")' health.json >/dev/null || {
+            echo "Broker health payload did not match the expected safe schema."
+            head -c 300 health.json || true
+            exit 1
+          }
           if [ "$HEALTH_STATUS" = "503" ]; then
             jq --exit-status '.credentials == "not_configured" or .secrets_store == "unavailable"' health.json >/dev/null
           fi
