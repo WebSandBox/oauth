@@ -28,13 +28,13 @@ export async function consumeRateLimit(db: Queryable, bucket: string, max: numbe
      VALUES ($1, now(), 1)
      ON CONFLICT (bucket_key) DO UPDATE SET
        window_started_at = CASE
-         WHEN auth_rate_limits.window_started_at <= now() - make_interval(secs => $3)
+         WHEN auth_rate_limits.window_started_at <= now() - make_interval(secs => $2)
          THEN now() ELSE auth_rate_limits.window_started_at END,
        hits = CASE
-         WHEN auth_rate_limits.window_started_at <= now() - make_interval(secs => $3)
+         WHEN auth_rate_limits.window_started_at <= now() - make_interval(secs => $2)
          THEN 1 ELSE auth_rate_limits.hits + 1 END
      RETURNING hits`,
-    [bucketHash, max, windowSeconds]
+    [bucketHash, windowSeconds]
   );
   return Number(result.rows[0]?.hits ?? max + 1) <= max;
 }

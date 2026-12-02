@@ -12,8 +12,7 @@ test("PostgreSQL limiter permits requests up to the threshold and blocks the nex
   let hits = 0;
   const db = { async query(_sql: string, values: unknown[]) {
     assert.equal(typeof values[0], "string");
-    assert.equal(values[1], 4);
-    assert.equal(values[2], 60);
+    assert.equal(values[1], 60);
     hits += 1;
     return { rows: [{ hits }] };
   }};

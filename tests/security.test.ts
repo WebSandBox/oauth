@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hashToken, randomToken, createCsrfToken, isValidCsrfToken } from "../server/security.js";
+import { constantTimeEqual, hashToken, randomToken, createCsrfToken, isValidCsrfToken } from "../server/security.js";
 
 test("random tokens are URL-safe and contain requested entropy", () => {
   const token = randomToken(32);
@@ -18,4 +18,10 @@ test("CSRF tokens validate and reject tampering and malformed input", () => {
   assert.equal(isValidCsrfToken(token + "x"), false);
   assert.equal(isValidCsrfToken("not-a-token"), false);
   assert.equal(isValidCsrfToken(""), false);
+});
+
+test("constant-time comparison accepts equal strings and rejects unequal strings", () => {
+  assert.equal(constantTimeEqual("same-value", "same-value"), true);
+  assert.equal(constantTimeEqual("same-value", "different"), false);
+  assert.equal(constantTimeEqual("short", "longer"), false);
 });

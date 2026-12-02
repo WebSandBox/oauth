@@ -5,7 +5,7 @@ import argon2 from "argon2";
 import { z } from "zod";
 import { pool } from "./db.js";
 import { config } from "./config.js";
-import { createCsrfToken, hashToken, isValidCsrfToken, randomToken } from "./security.js";
+import { constantTimeEqual, createCsrfToken, hashToken, isValidCsrfToken, randomToken } from "./security.js";
 import { issueAccountToken } from "./account-tokens.js";
 import { consumeRateLimit, rateLimitPolicyFor } from "./rate-limit.js";
 import { sendPasswordResetEmail, sendVerificationEmail } from "./email.js";
@@ -31,7 +31,7 @@ async function audit(request: FastifyRequest, event: string, userId: string | nu
 function requireCsrf(request: FastifyRequest, reply: FastifyReply): boolean {
   const cookieToken = request.cookies[CSRF_COOKIE], headerToken = request.headers["x-csrf-token"];
   if (typeof cookieToken !== "string" || typeof headerToken !== "string" ||
-      cookieToken !== headerToken || !isValidCsrfToken(cookieToken)) {
+      !constantTimeEqual(cookieToken, headerToken) || !isValidCsrfToken(cookieToken)) {
     void reply.code(403).send({ error: "csrf_failed", message: "CSRF validation failed" });
     return false;
   }
