@@ -13,7 +13,7 @@
     "db:migrate": "tsx server/migrate.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "tsx --test tests/*.test.ts && npm run test:worker",
-    "test:worker": "node --test tests/worker.test.mjs tests/identity.test.mjs"
+    "test:worker": "node --test tests/worker.test.mjs tests/identity.test.mjs tests/fortify-broker.test.mjs"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",
