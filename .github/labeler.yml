@@ -1,0 +1,16 @@
+# GitHub labeler rules. Keep these labels aligned with labels already present in the repository.
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "README.md"
+          - "docs/**"
+          - "*.md"
+
+enhancement:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "server/**"
+          - "db/**"
+          - "index.html"
+          - "infra/**"
+          - "tests/**"
