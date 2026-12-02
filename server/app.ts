@@ -1,13 +1,13 @@
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
-import rateLimit from "@fastify/rate-limit";
 import argon2 from "argon2";
 import { z } from "zod";
 import { pool } from "./db.js";
 import { config } from "./config.js";
 import { createCsrfToken, hashToken, isValidCsrfToken, randomToken } from "./security.js";
 import { issueAccountToken } from "./account-tokens.js";
+import { consumeRateLimit, rateLimitPolicyFor } from "./rate-limit.js";
 import { sendPasswordResetEmail, sendVerificationEmail } from "./email.js";
 
 const SESSION_COOKIE = "ocodejs_session";
@@ -54,8 +54,22 @@ await app.register(cors, { credentials: true, methods: ["GET","POST","OPTIONS"],
     return callback(new Error("Origin not allowed"), false);
   }
 });
-await app.register(rateLimit, { global: true, max: 100, timeWindow: "1 minute" });
 app.decorateRequest("authUser", null);
+app.addHook("onRequest", async (request, reply) => {
+  const policy = rateLimitPolicyFor(request.method, request.routeOptions.url);
+  if (!policy) return;
+  const bucket = `${request.method}:${request.routeOptions.url}:${request.ip}`;
+  try {
+    const allowed = await consumeRateLimit(pool, bucket, policy.max, policy.windowSeconds);
+    if (!allowed) {
+      reply.header("retry-after", String(policy.windowSeconds));
+      return reply.code(429).send({ error: "rate_limited", message: "Too many requests. Please try again later." });
+    }
+  } catch (error) {
+    request.log.error({ err: error }, "PostgreSQL rate limiter unavailable");
+    return reply.code(503).send({ error: "rate_limit_unavailable", message: "Request protection is temporarily unavailable." });
+  }
+});
 app.addHook("preHandler", async (request) => {
   request.authUser = null;
   const rawToken = request.cookies[SESSION_COOKIE];
@@ -71,12 +85,19 @@ app.addHook("preHandler", async (request) => {
   await pool.query("UPDATE user_sessions SET last_seen_at=now() WHERE token_hash=$1", [tokenHash]);
 });
 
-app.get("/health", async () => ({ status:"ok", service:"ocodejs-auth-gateway" }));
+app.get("/health", async (_request, reply) => {
+  try {
+    await pool.query("SELECT 1");
+    return { status: "ok", service: "ocodejs-auth-gateway", database: "ready" };
+  } catch {
+    return reply.code(503).send({ status: "unavailable", service: "ocodejs-auth-gateway", database: "unavailable" });
+  }
+});
 app.get("/api/v1/auth/csrf", async (_request, reply) => {
   const token=createCsrfToken(); reply.setCookie(CSRF_COOKIE,token,cookieOptions(false)); return {csrfToken:token};
 });
 
-app.post("/api/v1/auth/register", {config:{rateLimit:{max:5,timeWindow:"15 minutes"}}}, async(request,reply)=>{
+app.post("/api/v1/auth/register", async(request,reply)=>{
   if(!requireCsrf(request,reply)) return;
   const parsed=credentialsSchema.safeParse(request.body);
   if(!parsed.success) return reply.code(400).send({error:"invalid_input",details:parsed.error.flatten()});
@@ -100,7 +121,7 @@ app.post("/api/v1/auth/register", {config:{rateLimit:{max:5,timeWindow:"15 minut
   }
 });
 
-app.post("/api/v1/auth/verify-email", {config:{rateLimit:{max:10,timeWindow:"15 minutes"}}}, async(request,reply)=>{
+app.post("/api/v1/auth/verify-email", async(request,reply)=>{
   if(!requireCsrf(request,reply)) return;
   const parsed=z.object({token:z.string().min(20).max(256)}).safeParse(request.body);
   if(!parsed.success) return reply.code(400).send({error:"invalid_token"});
@@ -124,7 +145,7 @@ app.post("/api/v1/auth/verify-email", {config:{rateLimit:{max:10,timeWindow:"15 
   return {ok:true,message:"Email verified. You can now log in."};
 });
 
-app.post("/api/v1/auth/resend-verification", {config:{rateLimit:{max:3,timeWindow:"15 minutes"}}}, async(request,reply)=>{
+app.post("/api/v1/auth/resend-verification", async(request,reply)=>{
   if(!requireCsrf(request,reply)) return;
   const parsed=z.object({email:emailSchema}).safeParse(request.body);
   if(!parsed.success) return reply.code(400).send({error:"invalid_input"});
@@ -140,7 +161,7 @@ app.post("/api/v1/auth/resend-verification", {config:{rateLimit:{max:3,timeWindo
   return {ok:true,message:"If the account needs verification, an email will be sent."};
 });
 
-app.post("/api/v1/auth/request-password-reset", {config:{rateLimit:{max:3,timeWindow:"15 minutes"}}}, async(request,reply)=>{
+app.post("/api/v1/auth/request-password-reset", async(request,reply)=>{
   if(!requireCsrf(request,reply)) return;
   const parsed=z.object({email:emailSchema}).safeParse(request.body);
   if(!parsed.success) return reply.code(400).send({error:"invalid_input"});
@@ -160,7 +181,7 @@ app.post("/api/v1/auth/request-password-reset", {config:{rateLimit:{max:3,timeWi
   return {ok:true,message:"If an account matches that address, a reset link will be sent."};
 });
 
-app.post("/api/v1/auth/reset-password", {config:{rateLimit:{max:5,timeWindow:"15 minutes"}}}, async(request,reply)=>{
+app.post("/api/v1/auth/reset-password", async(request,reply)=>{
   if(!requireCsrf(request,reply)) return;
   const parsed=resetSchema.safeParse(request.body);
   if(!parsed.success) return reply.code(400).send({error:"invalid_input",message:"Password must be at least 12 characters."});
@@ -185,7 +206,7 @@ app.post("/api/v1/auth/reset-password", {config:{rateLimit:{max:5,timeWindow:"15
   return {ok:true,message:"Password updated. Please log in again."};
 });
 
-app.post("/api/v1/auth/login", {config:{rateLimit:{max:10,timeWindow:"15 minutes"}}}, async(request,reply)=>{
+app.post("/api/v1/auth/login", async(request,reply)=>{
   if(!requireCsrf(request,reply)) return;
   const parsed=credentialsSchema.safeParse(request.body);
   if(!parsed.success) return reply.code(400).send({error:"invalid_credentials",message:"Invalid email or password."});
