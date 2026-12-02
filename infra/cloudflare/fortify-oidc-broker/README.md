@@ -10,7 +10,6 @@ The broker accepts only tokens signed by GitHub's OIDC issuer and verifies the s
 - Repository owner ID: `330646471`
 - Ref: `refs/heads/main`
 - Workflow: `.github/workflows/fortify.yml` on `refs/heads/main`
-- Subject: `repo:WebSandBox/oauth:ref:refs/heads/main`
 - Event: `push`, `schedule`, or `workflow_dispatch`
 - Audience: `https://websandbox-oauth-ci-broker.velclaw.workers.dev`
 

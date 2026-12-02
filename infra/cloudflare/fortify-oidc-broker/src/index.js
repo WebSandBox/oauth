@@ -5,7 +5,6 @@ const REPOSITORY_ID = "1480207262";
 const OWNER_ID = "330646471";
 const REF = "refs/heads/main";
 const WORKFLOW_REF = "WebSandBox/oauth/.github/workflows/fortify.yml@refs/heads/main";
-const SUBJECT = "repo:WebSandBox/oauth:ref:refs/heads/main";
 const PLACEHOLDER = "__CONFIGURE_REAL_FORTIFY_VALUE__";
 
 let jwksCache;
@@ -87,7 +86,7 @@ async function verifyGitHubToken(token) {
     throw new Error("repository_rejected");
   }
   if (String(claims.repository_owner_id) !== OWNER_ID) throw new Error("owner_rejected");
-  if (claims.ref !== REF || claims.workflow_ref !== WORKFLOW_REF || claims.sub !== SUBJECT) {
+  if (claims.ref !== REF || claims.workflow_ref !== WORKFLOW_REF) {
     throw new Error("workflow_ref_rejected");
   }
   if (!["push", "schedule", "workflow_dispatch"].includes(claims.event_name)) {
