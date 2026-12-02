@@ -1,0 +1,28 @@
+name = "websandbox-oauth-ci-broker"
+main = "src/index.js"
+compatibility_date = "2026-12-02"
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = true
+persist = true
+
+[[secrets_store_secrets]]
+binding = "FOD_TENANT"
+store_id = "d138c33bcbeb4e048361a7df8d963da5"
+secret_name = "FOD_TENANT"
+
+[[secrets_store_secrets]]
+binding = "FOD_USER"
+store_id = "d138c33bcbeb4e048361a7df8d963da5"
+secret_name = "FOD_USER"
+
+[[secrets_store_secrets]]
+binding = "FOD_PAT"
+store_id = "d138c33bcbeb4e048361a7df8d963da5"
+secret_name = "FOD_PAT"

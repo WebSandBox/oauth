@@ -59,3 +59,65 @@ jobs:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/auth_test
           SESSION_SECRET: test-session-secret-which-is-at-least-32-chars
           CSRF_SECRET: test-csrf-secret-which-is-at-least-32-chars
+
+  broker-security-smoke-test:
+    name: Live Cloudflare broker OIDC security test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Verify live broker health without reading credentials
+        shell: bash
+        env:
+          BROKER_URL: https://websandbox-oauth-ci-broker.velclaw.workers.dev
+        run: |
+          set -euo pipefail
+          HEALTH_STATUS=$(curl --silent --show-error --output health.json --write-out "%{http_code}" "$BROKER_URL/health")
+          if [ "$HEALTH_STATUS" != "200" ] && [ "$HEALTH_STATUS" != "503" ]; then
+            echo "Unexpected broker health HTTP status: $HEALTH_STATUS"
+            head -c 300 health.json || true
+            exit 1
+          fi
+          jq --exit-status '.service == "websandbox-oauth-ci-broker" and .secrets_store == "available"' health.json >/dev/null || {
+            echo "Secrets Store binding is not available to the broker."
+            exit 1
+          }
+          jq -c '{ok, service, auth, secrets_store, credentials, missing}' health.json
+          if [ "$HEALTH_STATUS" = "503" ]; then
+            jq --exit-status '.credentials == "not_configured" and (.missing | sort) == ["FOD_PAT", "FOD_TENANT", "FOD_USER"]' health.json >/dev/null
+          else
+            jq --exit-status '.credentials == "configured" and .missing == []' health.json >/dev/null
+          fi
+          rm -f health.json
+          echo "Broker health endpoint responded; no credential values were requested."
+
+      - name: Verify live GitHub OIDC is rejected for pull-request refs
+        shell: bash
+        env:
+          BROKER_URL: https://websandbox-oauth-ci-broker.velclaw.workers.dev
+          BROKER_AUDIENCE: https://websandbox-oauth-ci-broker.velclaw.workers.dev
+        run: |
+          set -euo pipefail
+          set +x
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?GitHub OIDC request URL is unavailable}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?GitHub OIDC request token is unavailable}"
+
+          OIDC_RESPONSE=$(curl --fail --silent --show-error \
+            --header "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$BROKER_AUDIENCE")
+          OIDC_TOKEN=$(printf '%s' "$OIDC_RESPONSE" | jq --exit-status --raw-output '.value')
+          unset OIDC_RESPONSE
+
+          STATUS=$(curl --silent --show-error --output broker-response.json --write-out "%{http_code}" \
+            --request POST "$BROKER_URL/v1/fortify-credentials" \
+            --header "Authorization: Bearer $OIDC_TOKEN" \
+            --header "Content-Type: application/json" \
+            --data '{}')
+          unset OIDC_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN
+
+          test "$STATUS" = "403"
+          jq --exit-status '.error == "untrusted_workflow"' broker-response.json >/dev/null
+          rm -f broker-response.json
+          echo "Live OIDC token was rejected for the untrusted pull-request ref; no secrets were delivered."
