@@ -10,6 +10,8 @@ const PLACEHOLDER = "__CONFIGURE_REAL_FORTIFY_VALUE__";
 let jwksCache;
 let jwksCachedAt = 0;
 
+class TrustPolicyError extends Error {}
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -83,16 +85,16 @@ async function verifyGitHubToken(token) {
   if (claims.nbf !== undefined && claims.nbf > now + 60) throw new Error("token_not_yet_valid");
   if (claims.iat !== undefined && claims.iat > now + 60) throw new Error("token_issued_in_future");
   if (claims.repository !== REPOSITORY || String(claims.repository_id) !== REPOSITORY_ID) {
-    throw new Error("repository_rejected");
+    throw new TrustPolicyError("repository_rejected");
   }
-  if (String(claims.repository_owner_id) !== OWNER_ID) throw new Error("owner_rejected");
+  if (String(claims.repository_owner_id) !== OWNER_ID) throw new TrustPolicyError("owner_rejected");
   if (claims.ref !== REF || claims.workflow_ref !== WORKFLOW_REF) {
-    throw new Error("workflow_ref_rejected");
+    throw new TrustPolicyError("workflow_ref_rejected");
   }
   if (!["push", "schedule", "workflow_dispatch"].includes(claims.event_name)) {
-    throw new Error("event_rejected");
+    throw new TrustPolicyError("event_rejected");
   }
-  if (claims.actor_id === undefined || claims.run_id === undefined) throw new Error("run_claims_missing");
+  if (claims.actor_id === undefined || claims.run_id === undefined) throw new TrustPolicyError("run_claims_missing");
   return claims;
 }
 
@@ -148,7 +150,10 @@ export default {
 
     try {
       await verifyGitHubToken(match[1]);
-    } catch {
+    } catch (error) {
+      if (error instanceof TrustPolicyError) {
+        return json({ error: "untrusted_workflow" }, 403);
+      }
       return json({ error: "unauthorized" }, 401);
     }
 
