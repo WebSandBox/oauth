@@ -96,12 +96,46 @@ async function verifyGitHubToken(token) {
   return claims;
 }
 
+async function readCredentials(env) {
+  const [tenant, user, pat] = await Promise.all([
+    env.FOD_TENANT.get(),
+    env.FOD_USER.get(),
+    env.FOD_PAT.get()
+  ]);
+  const missing = [];
+  if (!tenant || tenant === PLACEHOLDER) missing.push("FOD_TENANT");
+  if (!user || user === PLACEHOLDER) missing.push("FOD_USER");
+  if (!pat || pat === PLACEHOLDER) missing.push("FOD_PAT");
+  return { tenant, user, pat, missing };
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
     if (request.method === "GET" && url.pathname === "/health") {
-      return json({ ok: true, service: "websandbox-oauth-ci-broker", auth: "github-oidc" });
+      try {
+        const { missing } = await readCredentials(env);
+        const configured = missing.length === 0;
+        return json({
+          ok: configured,
+          service: "websandbox-oauth-ci-broker",
+          auth: "github-oidc",
+          secrets_store: "available",
+          credentials: configured ? "configured" : "not_configured",
+          missing
+        }, configured ? 200 : 503);
+      } catch {
+        return json({
+          ok: false,
+          service: "websandbox-oauth-ci-broker",
+          auth: "github-oidc",
+          secrets_store: "unavailable",
+          credentials: "unknown"
+        }, 503);
+      }
     }
+
     if (url.pathname !== "/v1/fortify-credentials") return json({ error: "not_found" }, 404);
     if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
     if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
@@ -119,14 +153,8 @@ export default {
     }
 
     try {
-      const [tenant, user, pat] = await Promise.all([
-        env.FOD_TENANT.get(),
-        env.FOD_USER.get(),
-        env.FOD_PAT.get()
-      ]);
-      if ([tenant, user, pat].some((value) => !value || value === PLACEHOLDER)) {
-        return json({ error: "fortify_credentials_not_configured" }, 503);
-      }
+      const { tenant, user, pat, missing } = await readCredentials(env);
+      if (missing.length) return json({ error: "fortify_credentials_not_configured", missing }, 503);
       return json({ FOD_TENANT: tenant, FOD_USER: user, FOD_PAT: pat });
     } catch {
       return json({ error: "credential_binding_unavailable" }, 503);
