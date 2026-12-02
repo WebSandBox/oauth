@@ -115,7 +115,7 @@ jobs:
             --data '{}')
           unset OIDC_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN
 
-          test "$STATUS" = "401"
-          jq --exit-status '.error == "unauthorized"' broker-response.json >/dev/null
+          test "$STATUS" = "403"
+          jq --exit-status '.error == "untrusted_workflow"' broker-response.json >/dev/null
           rm -f broker-response.json
           echo "Live OIDC token was rejected for the untrusted pull-request ref; no secrets were delivered."
