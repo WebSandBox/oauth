@@ -129,8 +129,8 @@ test("valid signature with an untrusted ref is rejected by the trust policy", as
       },
       body: "{}"
     }), bindings({ FOD_TENANT: "test", FOD_USER: "test", FOD_PAT: "test" }));
-    assert.equal(response.status, 401);
-    assert.deepEqual(await response.json(), { error: "unauthorized" });
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), { error: "untrusted_workflow" });
   } finally {
     globalThis.fetch = originalFetch;
   }
