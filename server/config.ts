@@ -20,6 +20,31 @@ const envSchema = z.object({
   SMTP_PASSWORD: z.string().optional().default(""),
   EMAIL_FROM: z.string().email().default("no-reply@example.com")
 }).superRefine((value, ctx) => {
+  const origins = value.WEB_ORIGINS.split(",").map((origin) => origin.trim()).filter(Boolean);
+  for (const origin of origins) {
+    try {
+      const parsedOrigin = new URL(origin);
+      if (parsedOrigin.origin !== origin || parsedOrigin.username || parsedOrigin.password) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["WEB_ORIGINS"], message: "WEB_ORIGINS must contain exact origins without paths, credentials, or trailing slashes" });
+      }
+      if (value.NODE_ENV === "production" && parsedOrigin.protocol !== "https:") {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["WEB_ORIGINS"], message: "All production browser origins must use HTTPS" });
+      }
+    } catch {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["WEB_ORIGINS"], message: "Every WEB_ORIGINS entry must be a valid origin" });
+    }
+  }
+  try {
+    const appUrl = new URL(value.APP_BASE_URL);
+    if (appUrl.origin !== value.APP_BASE_URL || appUrl.username || appUrl.password) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["APP_BASE_URL"], message: "APP_BASE_URL must be an origin without a path or credentials" });
+    }
+    if (value.NODE_ENV === "production" && appUrl.protocol !== "https:") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["APP_BASE_URL"], message: "APP_BASE_URL must use HTTPS in production" });
+    }
+  } catch {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["APP_BASE_URL"], message: "APP_BASE_URL must be a valid absolute URL" });
+  }
   if (value.NODE_ENV === "production" && !value.SMTP_HOST) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["SMTP_HOST"], message: "SMTP_HOST is required in production" });
   }

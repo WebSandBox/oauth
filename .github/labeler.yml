@@ -1,0 +1,4 @@
+documentation:
+  - "docs/**"
+  - "content/**"
+  - "*.md"

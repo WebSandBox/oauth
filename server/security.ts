@@ -15,9 +15,17 @@ export function createCsrfToken(): string {
   return nonce + "." + signature;
 }
 
+export function constantTimeEqual(left: string, right: string): boolean {
+  const a = Buffer.from(left);
+  const b = Buffer.from(right);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 export function isValidCsrfToken(token: string): boolean {
   const parts = token.split(".");
-  if (parts.length !== 2 || !parts[0] || !parts[1]) return false;
+  if (parts.length !== 2 || !parts[0] || !parts[1] ||
+      !/^[A-Za-z0-9_-]{32}$/.test(parts[0]) ||
+      !/^[A-Za-z0-9_-]{43}$/.test(parts[1])) return false;
   const expected = createHmac("sha256", config.CSRF_SECRET).update(parts[0]).digest();
   let actual: Buffer;
   try {

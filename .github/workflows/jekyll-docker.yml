@@ -1,20 +1,35 @@
-name: Jekyll site CI
+name: Jekyll site CI (documentation)
 
 on:
   push:
     branches: [ "main" ]
+    paths-ignore:
+      - "server/**"
+      - "db/**"
+      - "tests/**"
+      - "cloudflare/**"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.json"
   pull_request:
     branches: [ "main" ]
+    paths-ignore:
+      - "server/**"
+      - "db/**"
+      - "tests/**"
+      - "cloudflare/**"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.json"
 
 jobs:
   build:
-
     runs-on: ubuntu-latest
-
     steps:
-    - uses: actions/checkout@v4
-    - name: Build the site in the jekyll/builder container
-      run: |
-        docker run \
-        -v ${{ github.workspace }}:/srv/jekyll -v ${{ github.workspace }}/_site:/srv/jekyll/_site \
-        jekyll/builder:latest /bin/bash -c "chmod -R 777 /srv/jekyll && jekyll build --future"
+      - uses: actions/checkout@v4
+      - name: Build the Jekyll site
+        run: |
+          docker run \
+            -v ${{ github.workspace }}:/srv/jekyll \
+            -v ${{ github.workspace }}/_site:/srv/jekyll/_site \
+            jekyll/builder:latest /bin/bash -c "chmod -R 777 /srv/jekyll && jekyll build --future --config _config.yml,.github/jekyll-ci.yml"
